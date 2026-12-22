@@ -1,0 +1,69 @@
+import duckdb
+import numpy as np
+import pytest
+
+import analyze as A
+
+RISING = np.array([10.0, 10, 20, 20, 20, 20])
+
+
+def test_cost_by_hand():
+    never, always = np.zeros(6, bool), np.ones(6, bool)
+    assert A.cost(RISING, 0, never, 0, 0) == 100
+    # buy 2 kg at 10, skip, 2 kg at 20, skip, 2 kg at 20, skip
+    assert A.cost(RISING, 0, always, 1, 0) == 100
+    # buying 3 at a time catches one more cheap month: 3 x 10 + 3 x 20
+    assert A.cost(RISING, 0, always, 2, 0) == 90
+    # losing half of what waits means paying double for it
+    assert A.cost(np.array([10.0, 10]), 0, always, 1, 0.5) == 10 + 20
+
+
+def test_never_buys_past_the_last_month():
+    assert A.cost(np.array([10.0]), 0, np.ones(1, bool), 3, 0) == 10
+
+
+def test_dip_rule_looks_only_backwards():
+    p = np.array([10.0] * 12 + [5.0, 10.0])
+    months = np.arange(14) % 12 + 1
+    s = A.signals(p, months)[("dip", 30)]
+    assert s.tolist() == [False] * 12 + [True, False]
+    changed = p.copy()
+    changed[13] = 99
+    assert A.signals(changed, months)[("dip", 30)][:13].tolist() == s[:13].tolist()
+
+
+def test_blank_history_is_skipped_or_unknown():
+    assert A.usual(np.array([np.nan, 10, 30])) == 20
+    assert np.isnan(A.usual(np.array([np.nan, np.nan])))
+
+
+@pytest.fixture(scope="module")
+def db():
+    return A.panel()
+
+
+def one(db, q):
+    return db.execute(q).fetchone()[0]
+
+
+def test_panel_has_no_holes_and_no_doubles(db):
+    assert one(db, "select count(*) from panel where price is null and month >= '2021-01-01'") == 0
+    assert one(db, "select count(*) - count(distinct (item, market, month)) from panel") == 0
+    assert one(db, "select count(distinct n) from (select count(*) n from panel group by item, market)") == 1
+
+
+def test_few_prices_are_filled_in(db):
+    assert one(db, "select avg(filled::int) from panel") < 0.10
+
+
+def test_raw_file_is_the_one_scored(db):
+    assert one(db, "select count(*) from raw") == 250081
+
+
+def test_picks_cannot_see_the_test_years(db):
+    """Triple every price from 2024 on. If any pick moves, the test years leaked in."""
+    before = A.stock_up(db, False), A.swap(db, A.VEGETABLES, False)["picked_on"]
+    db.execute(f"create table keep as select * from panel; update panel set price = price * 3 where year(month) >= {A.SPLIT}")
+    after = A.stock_up(db, False), A.swap(db, A.VEGETABLES, False)["picked_on"]
+    db.execute("create or replace table panel as select * from keep")
+    assert before == after
