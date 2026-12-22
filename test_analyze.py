@@ -62,6 +62,30 @@ def test_raw_file_is_the_one_scored(db):
     assert one(db, "select count(*) from raw") == 250081
 
 
+def test_scores_come_from_the_code(db):
+    """Score again and compare with results.json. When two items look equally dear the sort picks one,
+    and that order can differ by machine, so savings get a small allowance. Counts and rules must match."""
+    saved = json.loads((A.HERE / "results.json").read_text())
+    now = {"stock_up": A.stock_up(db, True), "vegetables": A.swap(db, A.VEGETABLES, True),
+           "protein": A.swap(db, A.PROTEIN, True)}
+
+    def same(a, b, allow):
+        if isinstance(a, dict):
+            assert a.keys() == b.keys()
+            for key in a:
+                same(a[key], b[key], 0.005 if key.endswith("_index") else allow)
+        elif isinstance(a, list):
+            assert len(a) == len(b)
+            for x, y in zip(a, b):
+                same(x, y, allow)
+        elif isinstance(a, float):
+            assert a == pytest.approx(b, abs=allow)
+        else:
+            assert a == b
+
+    same(json.loads(json.dumps(now, default=float)), saved, 2e-4)
+
+
 def test_picks_cannot_see_the_test_years(db):
     """Triple every price from 2024 on. If any pick moves, the test years leaked in."""
     before = A.stock_up(db, False), A.swap(db, A.VEGETABLES, False)["picked_on"]
@@ -82,14 +106,22 @@ def test_dashboard_sql_agrees_with_the_scored_rule(db, items):
         p = d.pivot(index="month", columns="item", values="price")
         heat = p.iloc[-1] / A.usual(p.iloc[-13:-1].to_numpy())
         assert [r["above"] for r in rows[:k]] == pytest.approx(sorted(heat - 1, reverse=True)[:k], abs=1e-3)
+        for r in rows:  # the two peso columns the reader sees
+            item = next(i for i in items if export.LABEL[i] == r["item"])
+            assert r["price"] == pytest.approx(p[item].iloc[-1], abs=0.006)
+            assert r["usual"] == pytest.approx(p[item].iloc[-13:-1].median(), abs=0.006)
 
 
-def test_page_data_is_current():
-    """docs/data.js carries the scores in results.json, not older ones."""
+def test_page_data_is_current(tmp_path, monkeypatch):
+    """docs/data.js is what export.py writes today. After a monthly refresh only the newest list may differ."""
     page = export.read()
-    results = json.loads((A.HERE / "results.json").read_text())
-    assert page["stock_up"] == results["stock_up"]
-    assert page["vegetables"]["test"] == results["vegetables"]["test"]
+    monkeypatch.setattr(export, "PAGE", tmp_path / "data.js")
+    export.rebuild()
+    fresh = export.read()
+    if page["newest_month"] != fresh["newest_month"]:
+        for d in (page, fresh):
+            del d["newest_month"], d["vegetables"]["now"], d["protein"]["now"]
+    assert fresh == page
 
 
 def next_month(db, folder, keep="true"):
@@ -124,3 +156,13 @@ def test_refresh_refuses_a_half_filled_month(db, tmp_path):
     page = {"newest_month": "2026-11-01", "vegetables": {"now": export.this_month(db, A.VEGETABLES)}}
     with pytest.raises(SystemExit, match="older than"):
         export.refreshed(page, next_month(db, tmp_path, "commodity <> 'Carrots' and commodity <> 'Cabbage'"))
+
+
+def test_refresh_refuses_when_provinces_vanish(db, tmp_path):
+    page = {"newest_month": "2026-11-01"}
+    for kind, items in (("vegetables", A.VEGETABLES), ("protein", A.PROTEIN)):
+        page[kind] = {"now": export.this_month(db, items)}
+    later = next_month(db, tmp_path)
+    later.execute("delete from panel where market >= 'M'")  # as if the download was cut off
+    with pytest.raises(SystemExit, match="provinces left"):
+        export.refreshed(page, later)

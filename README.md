@@ -61,12 +61,13 @@ flowchart LR
 - **Is the spoilage guess to blame?** No. I checked after seeing the scores: with zero spoilage, rice still loses 0.2% and red onions 0.4%.
 - **A test caught a bug.** Some markets had no price history yet in 2020, and the swap rule was dropping those items by accident. I fixed it before opening the test years.
 
-13 tests cover the cost sums by hand, the look-back rule, the cleaned table, the split, that the dashboard's SQL names the same items as the scored rule, and that a refresh never changes a score.
+15 tests cover the cost sums by hand, the look-back rule, the cleaned table, the split, that the code still gives the scores in `results.json`, that the dashboard's SQL names the same items as the scored rule, and that a refresh never changes a score.
 
 ## Limitations
 
 - These are average retail prices, one per item, market and month. A haggled or wholesale price will differ.
 - Provinces share weather and supply, so 29 of 29 is not 29 separate proofs.
+- When two vegetables look equally dear, the sort picks one. Another tie order moves the swap savings by about 0.01 points, which changes no number here.
 - It assumes customers accept the swap. Prices can't show that.
 - Loss while stored is my assumption: 1% a month for rice and mung beans, 8% for onions and garlic. Storage limits (3 months and 1 month) are kept well under published ones: [white rice and dried beans](https://hgic.clemson.edu/factsheet/food-storage-pantry), [garlic](https://www.fao.org/3/ae075e/ae075e18.htm).
 - The monthly refresh was tested on a made-up December. The source has not published a newer month yet, so its first real update is still to come.
