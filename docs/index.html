@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carinderia ingredient costs: stock up or swap?</title>
+<meta name="description" content="Philippine market prices, 2020 to 2026, used to test two ways a small eatery could cut its ingredient bill.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%232f6b1f' d='M1 7h14a7 7 0 0 1-14 0zM5 1h2v4H5zM9 1h2v4H9z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="top"><a href="https://johnandrei.vercel.app">zeref.</a> / ph-data-analysis</div>
+<main>
+  <h1>Swap vegetables. Don't stock up.</h1>
+  <p class="lede" id="lede"></p>
+  <div class="tiles" id="tiles"></div>
+  <div class="grid">
+    <section class="wide" id="now"><h2>What to skip this month</h2><p class="note" id="nownote"></p>
+      <label for="market">Province or city </label><select id="market"></select><div class="pick" id="pick" aria-live="polite"></div></section>
+    <section class="wide" id="plans"><h2>What each plan saved</h2><p class="note">Average saving across provinces, January 2024 to November 2026. Each plan was picked on 2021 to 2023 prices only.</p></section>
+    <section class="wide" id="cost"><h2>Vegetable cost, month by month</h2><p class="note">100 is a normal month in 2021 to 2023. Average of 29 provinces.</p></section>
+    <section class="wide memo"><h2>Recommendation</h2>
+      <p>For the owner of a small eatery with a flexible vegetable menu.</p>
+      <h3>Do this</h3>
+      <ul>
+        <li>On market day, compare each vegetable with its own usual price, not with the other vegetables.</li>
+        <li>Skip the 2 out of 8 that are furthest above usual. Put that money into the other six.</li>
+        <li>If the menu is printed, choose a month ahead. It still saves about 4%.</li>
+      </ul>
+      <h3>Don't do this</h3>
+      <ul>
+        <li>Don't tie up cash in rice, onions or garlic waiting for prices to rise. It lost money or broke even in 2024 to 2026, even if nothing spoils.</li>
+        <li>Don't plan around last year's cheap months. That saved a third as much as reading today's prices.</li>
+      </ul>
+      <p><a href="https://github.com/Zeref538/ph-data-analysis/blob/main/MEMO.md">Read the full memo</a>, with the assumptions and what would change my mind.</p></section>
+  </div>
+</main>
+<footer>
+  <p>Prices: <a href="https://data.humdata.org/dataset/wfp-food-prices-for-philippines">World Food Programme Price Database, via HDX</a>, <a href="https://creativecommons.org/licenses/by/3.0/igo/">CC BY 3.0 IGO</a>, cleaned and reshaped. One retail price per item, province and month. <a href="https://github.com/Zeref538/ph-data-analysis">Code and method</a></p>
+</footer>
+<div id="tip" aria-hidden="true"></div>
+<script src="data.js"></script>
+<script src="charts.js"></script>
+<script>
+const pct = (n) => { const t = Math.abs(100 * n).toFixed(1); return (n < 0 && +t ? "−" : "") + t + "%"; }, int = (n) => n.toLocaleString("en-US");
+const V = D.vegetables, P = D.protein, per = (n) => "₱" + int(Math.round(n * 1000) * 10);
+const NAME = { "Rice (regular, milled)": "Regular rice", "Rice (well milled)": "Well-milled rice", "Beans (mung)": "Mung beans", "Onions (red)": "Red onions", "Garlic": "Garlic" };
+const month = new Date(D.newest_month + "T00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+
+$("lede").textContent = `I tested two ways a carinderia could cut its ingredient bill, on ${int(D.prices_used)} market prices from 2020 to 2026. Skipping the two vegetables furthest above their usual price saved ${pct(V.test)}. Buying ahead mostly lost money.`;
+for (const [big, small] of [
+  [pct(V.test), "saved on vegetables, 2024 to 2026"],
+  [`${V.test_markets_that_saved} of ${V.markets}`, "provinces came out ahead"],
+  [per(V.test), "saved per ₱10,000 of vegetables"],
+  [pct(D.stock_up[0].test), "result of buying rice ahead"],
+]) { const d = el("div"); d.append(el("b", "", big), el("span", "", small)); $("tiles").append(d); }
+
+const plans = [
+  { label: "Swap 2 vegetables", sub: "using today's prices", value: V.test, n: V.markets, won: V.test_markets_that_saved },
+  { label: "Swap 2 vegetables", sub: "menu set a month early", value: V.test_menu_set_a_month_early, n: V.markets },
+  { label: "Swap 2 vegetables", sub: "from last year's prices", value: V.test_last_year_plan, n: V.markets },
+  { label: "Swap 1 meat or fish", sub: "using today's prices", value: P.test, n: P.markets, won: P.test_markets_that_saved },
+  ...D.stock_up.map((r) => ({ label: "Stock up: " + NAME[r.item].toLowerCase(), sub: r.months_ahead + (r.months_ahead > 1 ? " months" : " month") + " ahead", value: r.test, n: r.markets, won: r.test_markets_that_saved })),
+];
+bars("plans", plans.map((r) => ({ ...r, text: pct(r.value), tip: `${r.label}, ${r.sub}\n${pct(r.value)} ${r.value < 0 ? "(cost more)" : "saved"}, ${r.n} provinces` + (r.won === undefined ? "" : `\n${r.won} came out ahead`) })));
+table("plans", plans.map((r) => ({ ...r, plan: `${r.label}, ${r.sub}`, value: pct(r.value) })), { plan: "Plan", value: "Saved", n: "Provinces", won: "Came out ahead" });
+
+const i100 = (n) => (100 * n).toFixed(0);
+lines("cost", V.months, [{ name: "Buy all eight", values: V.even_index, cls: "all" }, { name: "Skip the two furthest above usual", values: V.swap_index, cls: "ours" }],
+  (i) => `${V.months[i]}\nAll eight: ${i100(V.even_index[i])}\nSkip two: ${i100(V.swap_index[i])}\nSaved: ${pct(1 - V.swap_index[i] / V.even_index[i])}`);
+table("cost", V.months.map((m, i) => ({ m, a: +i100(V.even_index[i]), b: +i100(V.swap_index[i]), s: pct(1 - V.swap_index[i] / V.even_index[i]) })), { m: "Month", a: "All eight", b: "Skip two", s: "Saved" });
+
+$("nownote").textContent = `Prices from ${month}, the newest in the data, against each item's middle price over the 12 months before.`;
+const names = [...new Set([...Object.keys(V.now), ...Object.keys(P.now)])].sort();
+for (const n of names) $("market").append(el("option", "", n));
+$("market").value = names.find((n) => V.now[n] && P.now[n]);
+const peso = (n) => "₱" + int(Math.round(n));
+function draw() {
+  const m = $("market").value; $("pick").replaceChildren();
+  for (const [title, group] of [["Vegetables", V], ["Meat and fish", P]]) {
+    const part = el("div"); part.append(el("h3", "", title)); $("pick").append(part);
+    if (!group.now[m]) { part.append(el("p", "note", "Too few prices reported here to say.")); continue; }
+    const t = el("table"), head = t.createTHead().insertRow(), body = t.createTBody();
+    for (const h of ["Item (per kilo)", "Now", "Usual", "Change"]) head.append(el("th", "", h));
+    group.now[m].forEach((r, i) => {
+      const tr = body.insertRow(); if (i < group.drop && r.above > 0) tr.className = "less";
+      for (const c of [r.item + (r.old_price ? " (older price)" : ""), peso(r.price), peso(r.usual), (r.above > 0 ? "+" : "") + pct(r.above)]) tr.insertCell().textContent = c;
+    });
+    part.append(t);
+  }
+}
+$("market").onchange = draw; draw();
+</script>
+</body>
+</html>

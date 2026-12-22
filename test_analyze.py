@@ -1,8 +1,10 @@
-import duckdb
+import json
+
 import numpy as np
 import pytest
 
 import analyze as A
+import export
 
 RISING = np.array([10.0, 10, 20, 20, 20, 20])
 
@@ -67,3 +69,24 @@ def test_picks_cannot_see_the_test_years(db):
     after = A.stock_up(db, False), A.swap(db, A.VEGETABLES, False)["picked_on"]
     db.execute("create or replace table panel as select * from keep")
     assert before == after
+
+
+@pytest.mark.parametrize("items", [A.VEGETABLES, A.PROTEIN])
+def test_dashboard_sql_agrees_with_the_scored_rule(db, items):
+    """this_month.sql must name the same items to drop as the Python rule that was scored."""
+    k = A.DROP[len(items)]
+    now = export.this_month(db, items)
+    assert len(now) == A.swap(db, items, False)["markets"]
+    for market, rows in now.items():
+        d = db.execute("select item, month, price from panel where market = ? and list_contains(?, item)", [market, items]).df()
+        p = d.pivot(index="month", columns="item", values="price")
+        heat = p.iloc[-1] / A.usual(p.iloc[-13:-1].to_numpy())
+        assert [r["above"] for r in rows[:k]] == pytest.approx(sorted(heat - 1, reverse=True)[:k], abs=1e-3)
+
+
+def test_page_data_is_current():
+    """docs/data.js carries the scores in results.json, not older ones."""
+    page = json.loads((A.HERE / "docs" / "data.js").read_text(encoding="utf-8").removeprefix("const D = ").rstrip(";\n"))
+    results = json.loads((A.HERE / "results.json").read_text())
+    assert page["stock_up"] == results["stock_up"]
+    assert page["vegetables"]["test"] == results["vegetables"]["test"]
