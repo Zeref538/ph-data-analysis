@@ -30,7 +30,7 @@ STORABLE = {
 }
 VEGETABLES = ["Eggplants", "Bitter melon", "Carrots", "Cabbage", "Squashes", "Choko", "Bottle gourd", "Beans (string)"]
 PROTEIN = ["Fish (milkfish)", "Fish (roundscad)", "Fish (tilapia)", "Meat (chicken, whole)", "Meat (pork)"]
-DROP = {8: 2, 5: 1}  # items to drop out of 8 vegetables or 5 proteins, see README for why
+DROP = {8: 2, 5: 1}  # items to drop out of 8 vegetables or 5 proteins, a limit I set so the menu stays mostly the same
 
 
 def panel():
