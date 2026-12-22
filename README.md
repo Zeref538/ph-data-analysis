@@ -47,7 +47,7 @@ flowchart LR
   R --> O[MEMO.md]
 ```
 
-- **Cleaning** (DuckDB SQL): retail prices per kilo only. A market counts for an item only if it reported in at least 85% of months, so a "price change" is never just different markets answering. 1.3% of the prices used are gaps filled with the last known price.
+- **Cleaning** (DuckDB SQL): retail prices per kilo only. A market counts for an item only if it reported in at least 85% of months, so a "price change" is never just different markets answering. 1.0% of the prices used (875 of 87,126) are gaps filled with the last known price.
 - **Usual price:** the middle price of the past 12 months, never the future.
 - **Monthly refresh:** a GitHub Action downloads the new price file on the 16th and updates only the "skip this month" list. The scores and the file they came from stay frozen.
 - **When it refuses:** if over 10% of the newest prices are old ones carried forward, or over 10% of provinces vanish, the page stays as it is and the run fails, which emails me.

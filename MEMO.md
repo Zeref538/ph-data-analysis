@@ -37,7 +37,7 @@ My guess at spoilage is not the reason. With zero spoilage, rice still loses 0.2
 
 ## Right now
 
-In November 2026, cabbage was the clearest one to skip. Across the 82 provinces and cities that report it, the middle price was 52% above usual. The [dashboard](https://zeref538.github.io/ph-data-analysis/) shows the list for each province.
+In November 2026, cabbage was the clearest one to skip. Across the 76 provinces and cities that report it, the middle price was 52% above usual. The [dashboard](https://zeref538.github.io/ph-data-analysis/) shows the list for each province.
 
 ## What I assumed
 
