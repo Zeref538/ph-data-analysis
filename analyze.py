@@ -33,9 +33,12 @@ PROTEIN = ["Fish (milkfish)", "Fish (roundscad)", "Fish (tilapia)", "Meat (chick
 DROP = {8: 2, 5: 1}  # items to drop out of 8 vegetables or 5 proteins, a limit I set so the menu stays mostly the same
 
 
-def panel():
+RAW = HERE / "data" / "raw_prices.csv.gz"
+
+
+def panel(file=RAW):
     db = duckdb.connect()
-    db.execute("create table raw as select * from read_csv(?)", [str(HERE / "data" / "raw_prices.csv.gz")])
+    db.execute("create table raw as select * from read_csv(?)", [str(file)])
     db.execute((HERE / "sql" / "panel.sql").read_text())
     return db
 

@@ -30,7 +30,7 @@ python analyze.py --test
 python -m pytest
 ```
 
-`python export.py` rebuilds the dashboard data. To see the page, run `python -m http.server -d docs`.
+`python export.py` rebuilds the dashboard data, and `python export.py --refresh` updates the newest list from today's price file. To see the page, run `python -m http.server -d docs`.
 
 ## Architecture
 
@@ -42,12 +42,15 @@ flowchart LR
   P --> M[sql/this_month.sql<br>newest prices vs usual]
   R --> E[export.py]
   M --> E
+  N[monthly GitHub Action<br>today's price file] --> M
   E --> D[docs/ dashboard]
   R --> O[MEMO.md]
 ```
 
 - **Cleaning** (DuckDB SQL): retail prices per kilo only. A market counts for an item only if it reported in at least 85% of months, so a "price change" is never just different markets answering. 1.3% of the prices used are gaps filled with the last known price.
 - **Usual price:** the middle price of the past 12 months, never the future.
+- **Monthly refresh:** a GitHub Action downloads the new price file on the 16th and updates only the "skip this month" list. The scores and the file they came from stay frozen.
+- **When it refuses:** if over 10% of the newest prices are old ones carried forward, or over 10% of provinces vanish, the page stays as it is and the run fails, which emails me.
 
 ## Evaluation
 
@@ -58,7 +61,7 @@ flowchart LR
 - **Is the spoilage guess to blame?** No. I checked after seeing the scores: with zero spoilage, rice still loses 0.2% and red onions 0.4%.
 - **A test caught a bug.** Some markets had no price history yet in 2020, and the swap rule was dropping those items by accident. I fixed it before opening the test years.
 
-11 tests cover the cost sums by hand, the look-back rule, the cleaned table, the split, and that the dashboard's SQL names the same items as the scored rule.
+13 tests cover the cost sums by hand, the look-back rule, the cleaned table, the split, that the dashboard's SQL names the same items as the scored rule, and that a refresh never changes a score.
 
 ## Limitations
 
@@ -66,12 +69,13 @@ flowchart LR
 - Provinces share weather and supply, so 29 of 29 is not 29 separate proofs.
 - It assumes customers accept the swap. Prices can't show that.
 - Loss while stored is my assumption: 1% a month for rice and mung beans, 8% for onions and garlic. Storage limits (3 months and 1 month) are kept well under published ones: [white rice and dried beans](https://hgic.clemson.edu/factsheet/food-storage-pantry), [garlic](https://www.fao.org/3/ae075e/ae075e18.htm).
+- The monthly refresh was tested on a made-up December. The source has not published a newer month yet, so its first real update is still to come.
 - No bulk discounts are in the data, so buying by the sack is untested.
 
 ## What I would do next
 
 - Run it for a month with one real eatery and count plates sold as well as pesos.
-- Refresh the file each month so the "skip this month" list stays current.
+- Score the swap rule on the months that arrive after November 2026, which no choice here has seen.
 
 ## Card summary
 

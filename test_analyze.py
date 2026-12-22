@@ -86,7 +86,41 @@ def test_dashboard_sql_agrees_with_the_scored_rule(db, items):
 
 def test_page_data_is_current():
     """docs/data.js carries the scores in results.json, not older ones."""
-    page = json.loads((A.HERE / "docs" / "data.js").read_text(encoding="utf-8").removeprefix("const D = ").rstrip(";\n"))
+    page = export.read()
     results = json.loads((A.HERE / "results.json").read_text())
     assert page["stock_up"] == results["stock_up"]
     assert page["vegetables"]["test"] == results["vegetables"]["test"]
+
+
+def next_month(db, folder, keep="true"):
+    """The price file as it would look a month later: November again, dated December, eggplant at triple."""
+    file = folder / "later.csv"
+    db.execute(f"""copy (select * from raw union all
+        select * replace (date '2026-12-15' as date, case when commodity = 'Eggplants' then price * 3 else price end as price)
+        from raw where date >= '2026-11-01' and {keep}) to '{file.as_posix()}' (header)""")
+    return A.panel(file)
+
+
+def test_refresh_moves_the_list_and_never_the_scores(db, tmp_path):
+    page = json.loads((A.HERE / "results.json").read_text()) | {"newest_month": "2026-11-01"}
+    for kind, items in (("vegetables", A.VEGETABLES), ("protein", A.PROTEIN)):
+        page[kind]["now"] = export.this_month(db, items)
+    assert export.refreshed(page, db) is None  # same month, so nothing to do
+    gone = next(iter(page["protein"]["now"]))
+    del page["protein"]["now"][gone]  # pretend it was never scored
+    new = export.refreshed(page, next_month(db, tmp_path))
+    assert new["newest_month"] == "2026-12-01"
+    assert gone not in new["protein"]["now"]
+    tops = [rows[0]["item"] for rows in new["vegetables"]["now"].values()]
+    assert tops.count("Eggplant (talong)") >= len(tops) - 1
+    for d in (page, new):
+        d["newest_month"] = None
+        for kind in ("vegetables", "protein"):
+            d[kind] = {k: v for k, v in d[kind].items() if k != "now"}
+    assert new == page
+
+
+def test_refresh_refuses_a_half_filled_month(db, tmp_path):
+    page = {"newest_month": "2026-11-01", "vegetables": {"now": export.this_month(db, A.VEGETABLES)}}
+    with pytest.raises(SystemExit, match="older than"):
+        export.refreshed(page, next_month(db, tmp_path, "commodity <> 'Carrots' and commodity <> 'Cabbage'"))

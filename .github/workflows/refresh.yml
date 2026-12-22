@@ -1,0 +1,30 @@
+name: refresh prices
+on:
+  schedule:
+    - cron: "23 1 16 * *" # the 16th, 9:23 in the morning in Manila. The source updates around the middle of the month
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python export.py --refresh
+      - run: python -m pytest -q
+      - name: publish if the list changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet docs/data.js && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the newest prices" docs/data.js
+          git push
+          # a push made by a workflow does not rebuild the page, so ask for it
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
